@@ -15,9 +15,9 @@ from capcut_subtitles.whisper import generate_srt, generate_transcript
 
 
 STYLE_OPTIONS = (
-    "Balanced — up to 4 words / visual width 18",
-    "Short phrases — up to 2 words / visual width 12",
-    "Word focus — one regular word with short words",
+    "Обычный — до 4 слов, ширина 18",
+    "Короткие фразы — до 2 слов, ширина 12",
+    "По словам — одно обычное слово с короткими",
 )
 
 
@@ -26,7 +26,8 @@ class SubtitleApp:
         self.root = root
         self.root.title("CapCut Subtitle Formatter")
         self.root.resizable(False, False)
-        self.root.geometry("690x390")
+        self.root.geometry("760x625")
+        self.root.configure(bg="#F3F6FA")
         self.messages: queue.Queue[str] = queue.Queue()
 
         self.video = tk.StringVar()
@@ -35,56 +36,73 @@ class SubtitleApp:
         self.style = tk.StringVar(value=STYLE_OPTIONS[0])
         self.language = tk.StringVar(value="ru")
         self.model = tk.StringVar(value=str(Path.home() / "whisper-models" / "ggml-small.bin"))
-        self.status = tk.StringVar(value="Choose a video to begin.")
+        self.video_summary = tk.StringVar(value="Видео ещё не выбрано")
+        self.destination_summary = tk.StringVar(value="По умолчанию: рядом с выбранным видео")
+        self.model_summary = tk.StringVar(value=self._short_path(Path(self.model.get())))
+        self.status = tk.StringVar(value="Выберите видео и нажмите «Создать файл».")
 
-        frame = tk.Frame(root, padx=16, pady=16)
+        frame = tk.Frame(root, padx=24, pady=20, bg="#F3F6FA")
         frame.pack(fill="both", expand=True)
-        self._path_field(frame, 0, "Video", self.video, self.choose_video, "Choose video file")
-        self._path_field(frame, 1, "Save to", self.destination, self.choose_destination, "Same folder as video")
-        self._path_field(frame, 2, "Whisper model", self.model, self.choose_model, "ggml-small.bin")
+        tk.Label(frame, text="Субтитры и расшифровка из локального видео", font=("Helvetica", 19, "bold"), fg="#172033", bg="#F3F6FA").pack(anchor="w")
+        tk.Label(frame, text="Видео остаётся на вашем компьютере. Ссылки из интернета не используются.", font=("Helvetica", 11), fg="#5C667A", bg="#F3F6FA").pack(anchor="w", pady=(4, 14))
 
-        tk.Label(frame, text="Create").grid(row=3, column=0, sticky="w", pady=(12, 3))
-        type_frame = tk.Frame(frame)
-        type_frame.grid(row=3, column=1, columnspan=2, sticky="w", pady=(12, 3))
-        tk.Radiobutton(type_frame, text="CapCut subtitles (SRT)", variable=self.result_type, value="subtitles", command=self.update_style_state).grid(row=0, column=0, padx=(0, 12))
-        tk.Radiobutton(type_frame, text="Full transcript (TXT)", variable=self.result_type, value="transcript", command=self.update_style_state).grid(row=0, column=1)
+        self._selection_card(frame, "1", "Выберите видео", "Файл MP4, MOV, MKV, AVI или M4V", "Выбрать видео…", self.video_summary, self.choose_video)
+        self._selection_card(frame, "2", "Куда сохранить результат", "Там появится .srt или .txt файл", "Выбрать папку…", self.destination_summary, self.choose_destination)
+        self._selection_card(frame, "3", "Модель распознавания", "Уже выбрана ваша модель Whisper", "Изменить модель…", self.model_summary, self.choose_model)
 
-        tk.Label(frame, text="Subtitle style").grid(row=4, column=0, sticky="w", pady=3)
-        self.style_box = tk.OptionMenu(frame, self.style, *STYLE_OPTIONS)
-        self.style_box.configure(width=45, anchor="w")
-        self.style_box.grid(row=4, column=1, columnspan=2, sticky="ew", pady=3)
+        options = tk.Frame(frame, bg="#FFFFFF", highlightbackground="#D9E0EA", highlightthickness=1, padx=16, pady=12)
+        options.pack(fill="x", pady=(14, 0))
+        tk.Label(options, text="Что создать", font=("Helvetica", 13, "bold"), fg="#172033", bg="#FFFFFF").grid(row=0, column=0, sticky="w")
+        type_frame = tk.Frame(options, bg="#FFFFFF")
+        type_frame.grid(row=1, column=0, sticky="w", pady=(7, 8))
+        tk.Radiobutton(type_frame, text="Субтитры для CapCut (SRT)", variable=self.result_type, value="subtitles", command=self.update_style_state, bg="#FFFFFF", activebackground="#FFFFFF", fg="#172033", font=("Helvetica", 12)).grid(row=0, column=0, padx=(0, 18))
+        tk.Radiobutton(type_frame, text="Полный текст (TXT)", variable=self.result_type, value="transcript", command=self.update_style_state, bg="#FFFFFF", activebackground="#FFFFFF", fg="#172033", font=("Helvetica", 12)).grid(row=0, column=1)
+        tk.Label(options, text="Стиль субтитров", fg="#334155", bg="#FFFFFF", font=("Helvetica", 11, "bold")).grid(row=2, column=0, sticky="w")
+        self.style_box = tk.OptionMenu(options, self.style, *STYLE_OPTIONS)
+        self.style_box.configure(width=48, anchor="w", bg="#E9EFF8", activebackground="#D9E7FB", highlightthickness=0)
+        self.style_box.grid(row=3, column=0, sticky="w", pady=(3, 0))
 
-        tk.Label(frame, text="Language").grid(row=5, column=0, sticky="w", pady=3)
-        tk.Entry(frame, textvariable=self.language, width=10).grid(row=5, column=1, sticky="w", pady=3)
-        self.start_button = tk.Button(frame, text="Create", command=self.start)
-        self.start_button.grid(row=5, column=2, sticky="e", pady=3)
+        bottom = tk.Frame(frame, bg="#F3F6FA")
+        bottom.pack(fill="x", pady=(14, 0))
+        self.start_button = tk.Button(bottom, text="Создать файл", command=self.start, bg="#2563EB", activebackground="#1D4ED8", fg="#FFFFFF", activeforeground="#FFFFFF", font=("Helvetica", 13, "bold"), padx=18, pady=8, relief="flat")
+        self.start_button.pack(side="right")
+        tk.Label(bottom, textvariable=self.status, wraplength=500, anchor="w", justify="left", fg="#455468", bg="#F3F6FA", font=("Helvetica", 11)).pack(side="left", fill="x", expand=True, padx=(0, 12))
 
-        tk.Label(frame, textvariable=self.status, wraplength=640, anchor="w", justify="left").grid(row=6, column=0, columnspan=3, sticky="w", pady=(12, 4))
-        self.log = tk.Text(frame, height=8, width=72, state="disabled", wrap="word")
-        self.log.grid(row=7, column=0, columnspan=3, sticky="ew")
+        self.log = tk.Text(frame, height=4, width=80, state="disabled", wrap="word", bg="#FFFFFF", fg="#334155", relief="solid", borderwidth=1)
+        self.log.pack(fill="x", pady=(10, 0))
         self.root.after(100, self.show_messages)
 
-    def _path_field(self, frame: tk.Frame, row: int, label: str, variable: tk.StringVar, command, hint: str) -> None:
-        tk.Label(frame, text=label).grid(row=row, column=0, sticky="w", pady=3)
-        tk.Entry(frame, textvariable=variable, width=54).grid(row=row, column=1, sticky="ew", pady=3)
-        tk.Button(frame, text="Browse…", command=command).grid(row=row, column=2, padx=(8, 0), pady=3)
+    def _selection_card(self, parent: tk.Frame, number: str, title: str, description: str, button_text: str, summary: tk.StringVar, command) -> None:
+        card = tk.Frame(parent, bg="#FFFFFF", highlightbackground="#D9E0EA", highlightthickness=1, padx=16, pady=12)
+        card.pack(fill="x", pady=(0, 8))
+        badge = tk.Label(card, text=number, bg="#DBEAFE", fg="#1D4ED8", font=("Helvetica", 12, "bold"), width=2, pady=3)
+        badge.grid(row=0, column=0, rowspan=2, sticky="n", padx=(0, 10))
+        tk.Label(card, text=title, font=("Helvetica", 13, "bold"), fg="#172033", bg="#FFFFFF").grid(row=0, column=1, sticky="w")
+        tk.Label(card, text=description, font=("Helvetica", 10), fg="#64748B", bg="#FFFFFF").grid(row=1, column=1, sticky="w", pady=(2, 0))
+        tk.Button(card, text=button_text, command=command, bg="#E9EFF8", activebackground="#D9E7FB", fg="#1E3A8A", font=("Helvetica", 11, "bold"), relief="flat", padx=12, pady=6).grid(row=0, column=2, rowspan=2, sticky="e", padx=(12, 0))
+        tk.Label(card, textvariable=summary, font=("Helvetica", 10), fg="#2563EB", bg="#FFFFFF", anchor="w", justify="left", wraplength=620).grid(row=2, column=1, columnspan=2, sticky="w", pady=(8, 0))
+        card.columnconfigure(1, weight=1)
 
     def choose_video(self) -> None:
         path = filedialog.askopenfilename(title="Choose a video", filetypes=[("Video files", "*.mp4 *.mov *.mkv *.avi *.m4v"), ("All files", "*")])
         if path:
             self.video.set(path)
+            self.video_summary.set(self._short_path(Path(path)))
             if not self.destination.get():
                 self.destination.set(str(Path(path).parent))
+                self.destination_summary.set(self._short_path(Path(path).parent))
 
     def choose_destination(self) -> None:
         path = filedialog.askdirectory(title="Choose output folder")
         if path:
             self.destination.set(path)
+            self.destination_summary.set(self._short_path(Path(path)))
 
     def choose_model(self) -> None:
         path = filedialog.askopenfilename(title="Choose whisper.cpp model", filetypes=[("Whisper model", "*.bin"), ("All files", "*")])
         if path:
             self.model.set(path)
+            self.model_summary.set(self._short_path(Path(path)))
 
     def update_style_state(self) -> None:
         self.style_box.configure(state="normal" if self.result_type.get() == "subtitles" else "disabled")
@@ -120,9 +138,9 @@ class SubtitleApp:
             else:
                 srt = generate_srt(video, output_base, self.language.get(), model, ffmpeg, whisper)
                 styles = {
-                    "Balanced — up to 4 words / visual width 18": FormatOptions(max_words=4, max_visual_width=18),
-                    "Short phrases — up to 2 words / visual width 12": FormatOptions(max_words=2, max_visual_width=12),
-                    "Word focus — one regular word with short words": FormatOptions(word_focus=True),
+                    "Обычный — до 4 слов, ширина 18": FormatOptions(max_words=4, max_visual_width=18),
+                    "Короткие фразы — до 2 слов, ширина 12": FormatOptions(max_words=2, max_visual_width=12),
+                    "По словам — одно обычное слово с короткими": FormatOptions(word_focus=True),
                 }
                 before, after, backup = format_srt(srt, styles[self.style.get()])
                 detail = "{} cues → {}".format(before, after)
@@ -148,6 +166,14 @@ class SubtitleApp:
             self.log.see(END)
             self.log.configure(state="disabled")
         self.root.after(100, self.show_messages)
+
+    @staticmethod
+    def _short_path(path: Path) -> str:
+        home = Path.home()
+        try:
+            return "~ / {}".format(path.relative_to(home))
+        except ValueError:
+            return str(path)
 
 
 def main() -> None:
