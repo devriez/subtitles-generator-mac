@@ -38,6 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--whisper-bin", help="whisper.cpp executable (default: whisper-cli)")
     parser.add_argument("--max-words", type=int, help="Maximum words in one cue (default: 4)")
     parser.add_argument("--max-visual-width", type=float, help="Approximate maximum visual width (default: 18)")
+    parser.add_argument("--one-word", action="store_true", help="Show one regular word with adjacent short words")
     parser.add_argument("--no-backup", action="store_true", help="Do not retain <video>.original.srt")
     return parser
 
@@ -53,6 +54,8 @@ def main(argv: Optional[List[str]] = None) -> None:
         max_words=args.max_words if args.max_words is not None else int(config.get("max_words", 4)),
         max_visual_width=args.max_visual_width if args.max_visual_width is not None else float(config.get("max_visual_width", 18)),
         backup=not args.no_backup and bool(config.get("backup", True)),
+        word_focus=args.one_word or bool(config.get("word_focus", False)),
+        short_word_length=int(config.get("short_word_length", 2)),
     )
     if options.max_words < 1 or options.max_visual_width <= 0:
         raise SystemExit("--max-words must be at least 1 and --max-visual-width must be positive")

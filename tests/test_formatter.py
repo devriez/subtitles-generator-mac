@@ -19,6 +19,10 @@ class FormatterTests(unittest.TestCase):
         self.assertEqual(timings[0][1], timings[1][0])
         self.assertGreater(timings[1][1] - timings[1][0], timings[0][1] - timings[0][0])
 
+    def test_word_focus_keeps_short_words_with_regular_words(self):
+        options = FormatOptions(word_focus=True)
+        self.assertEqual(split_text("Я был в Москве", options), ["Я был", "в Москве"])
+
     def test_format_srt_creates_backup_and_renumbers(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "video.srt"

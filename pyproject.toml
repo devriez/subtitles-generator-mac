@@ -23,6 +23,7 @@ dependencies = ["tomli>=2.0; python_version < '3.11'"]
 [project.scripts]
 subtitles = "capcut_subtitles.cli:main"
 capcut-subtitles = "capcut_subtitles.cli:main"
+subtitles-app = "capcut_subtitles.app:main"
 
 [project.urls]
 Homepage = "https://github.com/devriez/subtitles-generator"

@@ -56,6 +56,31 @@ python3 -m pip install -e .
 subtitles my_video.mp4
 ```
 
+### Desktop app
+
+Launch the local desktop interface with:
+
+```bash
+subtitles-app
+```
+
+To create a double-clickable macOS application bundle from the source code:
+
+```bash
+python3 -m pip install py2app
+python3 setup_app.py py2app
+open "dist/CapCut Subtitle Formatter.app"
+```
+
+The generated `.app` includes the interface; users still need to install `ffmpeg`, `whisper.cpp`, and choose a local whisper model in the app. A release bundle can be shared without requiring Python.
+
+Choose a local video, an output folder, and a result type:
+
+- **CapCut subtitles (SRT)** creates formatted captions and an `.original.srt` backup.
+- **Full transcript (TXT)** creates a plain-text transcript that can be shared or analysed.
+
+For subtitles, choose one of three styles: the default balanced style (up to four words and visual width 18), short phrases (up to two words and visual width 12), or **Word focus**. Word focus keeps one regular word with neighbouring short words such as `я`, `в`, and `не`, so they do not flash by on their own.
+
 The following files will appear next to the video:
 
 ```text

@@ -17,6 +17,8 @@ class FormatOptions:
     max_words: int = 4
     max_visual_width: float = 18.0
     backup: bool = True
+    word_focus: bool = False
+    short_word_length: int = 2
 
 
 def char_width(char: str) -> float:
@@ -35,6 +37,9 @@ def visual_width(text: str) -> float:
 
 def split_text(text: str, options: FormatOptions) -> List[str]:
     """Split only at word boundaries; a single long word is preserved whole."""
+    if options.word_focus:
+        return split_word_focused_text(text, options.short_word_length)
+
     chunks: List[str] = []
     current: List[str] = []
     for word in text.split():
@@ -50,6 +55,34 @@ def split_text(text: str, options: FormatOptions) -> List[str]:
             current.append(word)
     if current:
         chunks.append(" ".join(current))
+    return chunks
+
+
+def split_word_focused_text(text: str, short_word_length: int = 2) -> List[str]:
+    """Keep one regular word with adjacent short words where possible.
+
+    This makes word-by-word captions readable: Russian particles and short
+    prepositions such as "в", "не", or "я" are shown with a neighbouring
+    regular word instead of flashing on screen alone.
+    """
+    chunks: List[str] = []
+    pending_short_words: List[str] = []
+
+    for word in text.split():
+        is_short = len(word.strip(".,!?;:\"'()[]{}«»—-")) <= short_word_length
+        if is_short:
+            pending_short_words.append(word)
+            continue
+
+        chunks.append(" ".join(pending_short_words + [word]))
+        pending_short_words = []
+
+    if pending_short_words:
+        if chunks:
+            chunks[-1] = "{} {}".format(chunks[-1], " ".join(pending_short_words))
+        else:
+            chunks.append(" ".join(pending_short_words))
+
     return chunks
 
 
@@ -95,4 +128,3 @@ def format_srt(path: Path, options: FormatOptions) -> Tuple[int, int, Path | Non
             backup_path.write_text(original_content, encoding="utf-8")
     write_srt(path, formatted)
     return len(subtitles), len(formatted), backup_path
-
