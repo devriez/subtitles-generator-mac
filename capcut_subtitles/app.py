@@ -10,8 +10,8 @@ from tkinter import END, StringVar, Text, Tk
 from tkinter import filedialog, messagebox, ttk
 from typing import Optional
 
-from .formatter import FormatOptions, format_srt
-from .whisper import generate_srt, generate_transcript
+from capcut_subtitles.formatter import FormatOptions, format_srt
+from capcut_subtitles.whisper import generate_srt, generate_transcript
 
 
 class SubtitleApp:
