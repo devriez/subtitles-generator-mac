@@ -25,9 +25,7 @@ struct ContentView: View {
     @State private var outputKind: OutputKind = .subtitles
     @State private var wordLimit = "4"
     @State private var visualWidth = "18"
-    @State private var allowLineBreaks = false
-    @State private var maxLines = "1"
-    @State private var wordFocus = false
+    @State private var maxLines = 1
     @State private var isProcessing = false
     @State private var status = "Выберите видео, папку для результата и модель Whisper."
     @State private var generatedFolderURL: URL?
@@ -85,15 +83,21 @@ struct ContentView: View {
                         Text("Оставьте поле пустым, чтобы не ограничивать этот параметр.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Toggle("Делать перенос строк", isOn: $allowLineBreaks)
-                        if allowLineBreaks {
-                            HStack {
-                                Text("Максимум строк в субтитре")
-                                TextField("1", text: $maxLines)
-                                    .frame(width: 55)
-                            }
+                        if wordLimit.trimmingCharacters(in: .whitespacesAndNewlines) == "1" {
+                            Text("При одном слове короткие слова («в», «не», «я») будут показаны вместе с соседним обычным словом.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
-                        Toggle("По словам: короткие слова показывать вместе с обычными", isOn: $wordFocus)
+                        HStack {
+                            Text("Строк в одном субтитре")
+                            Picker("Строк в одном субтитре", selection: $maxLines) {
+                                ForEach(1...3, id: \.self) { lineCount in
+                                    Text("\(lineCount)").tag(lineCount)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 150)
+                        }
                     }
                 }
                 .padding(4)
@@ -169,9 +173,7 @@ struct ContentView: View {
         let settings = CaptionSettings(
             wordLimit: wordLimit.trimmingCharacters(in: .whitespacesAndNewlines),
             visualWidth: visualWidth.trimmingCharacters(in: .whitespacesAndNewlines),
-            allowLineBreaks: allowLineBreaks,
-            maxLines: maxLines.trimmingCharacters(in: .whitespacesAndNewlines),
-            wordFocus: wordFocus
+            maxLines: maxLines
         )
         generatedFolderURL = nil
         DispatchQueue.global(qos: .userInitiated).async {
@@ -232,9 +234,7 @@ private func defaultModelURL() -> URL? {
 private struct CaptionSettings {
     let wordLimit: String
     let visualWidth: String
-    let allowLineBreaks: Bool
-    let maxLines: String
-    let wordFocus: Bool
+    let maxLines: Int
 }
 
 private struct BackendResult {
@@ -261,9 +261,9 @@ private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, s
     } else {
         arguments += ["--max-words", settings.wordLimit.isEmpty ? "0" : settings.wordLimit]
         arguments += ["--max-visual-width", settings.visualWidth.isEmpty ? "0" : settings.visualWidth]
-        if settings.wordFocus { arguments.append("--one-word") }
-        if settings.allowLineBreaks {
-            arguments += ["--line-breaks", "--max-lines", settings.maxLines.isEmpty ? "1" : settings.maxLines]
+        if settings.wordLimit == "1" { arguments.append("--one-word") }
+        if settings.maxLines > 1 {
+            arguments += ["--line-breaks", "--max-lines", String(settings.maxLines)]
         }
     }
     process.arguments = arguments
