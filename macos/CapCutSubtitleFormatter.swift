@@ -81,12 +81,12 @@ struct ContentView: View {
                             LimitField(title: "Визуальная ширина", placeholder: "без лимита", value: $visualWidth)
                         }
                         Text("Оставьте поле пустым, чтобы не ограничивать этот параметр.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.body)
+                            .foregroundStyle(.primary)
                         if wordLimit.trimmingCharacters(in: .whitespacesAndNewlines) == "1" {
                             Text("При одном слове короткие слова («в», «не», «я») будут показаны вместе с соседним обычным словом.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(.body)
+                                .foregroundStyle(.primary)
                         }
                         HStack {
                             Text("Строк в одном субтитре")
