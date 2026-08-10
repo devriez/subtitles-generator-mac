@@ -23,6 +23,19 @@ class FormatterTests(unittest.TestCase):
         options = FormatOptions(word_focus=True)
         self.assertEqual(split_text("Я был в Москве", options), ["Я был", "в Москве"])
 
+    def test_line_breaks_combine_adjacent_fragments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "video.srt"
+            path.write_text("1\n00:00:00,000 --> 00:00:04,000\nРаз два три четыре\n", encoding="utf-8")
+            _, after, _ = format_srt(path, FormatOptions(max_words=1, max_visual_width=100, allow_line_breaks=True, max_lines=2))
+            result = path.read_text(encoding="utf-8")
+            self.assertEqual(after, 2)
+            self.assertIn("Раз\nдва", result)
+
+    def test_either_limit_can_be_disabled(self):
+        self.assertEqual(split_text("Раз два три", FormatOptions(max_words=None, max_visual_width=100)), ["Раз два три"])
+        self.assertEqual(split_text("Раз два три", FormatOptions(max_words=2, max_visual_width=None)), ["Раз два", "три"])
+
     def test_format_srt_creates_backup_and_renumbers(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "video.srt"

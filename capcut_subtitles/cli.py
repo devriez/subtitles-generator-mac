@@ -41,6 +41,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-words", type=int, help="Maximum words in one cue (default: 4)")
     parser.add_argument("--max-visual-width", type=float, help="Approximate maximum visual width (default: 18)")
     parser.add_argument("--one-word", action="store_true", help="Show one regular word with adjacent short words")
+    parser.add_argument("--line-breaks", action="store_true", help="Combine fragments into multiline SRT cues")
+    parser.add_argument("--max-lines", type=int, help="Maximum lines in a multiline cue (default: 1)")
     parser.add_argument("--no-backup", action="store_true", help="Do not retain <video>.original.srt")
     return parser
 
@@ -52,15 +54,23 @@ def main(argv: Optional[List[str]] = None) -> None:
     model = args.model or config.get("model", "small")
     model_path = Path(args.model_path or config.get("model_path", models_dir / "ggml-{}.bin".format(model))).expanduser()
     language = args.language or config.get("language", "ru")
+    max_words = args.max_words if args.max_words is not None else int(config.get("max_words", 4))
+    max_visual_width = args.max_visual_width if args.max_visual_width is not None else float(config.get("max_visual_width", 18))
     options = FormatOptions(
-        max_words=args.max_words if args.max_words is not None else int(config.get("max_words", 4)),
-        max_visual_width=args.max_visual_width if args.max_visual_width is not None else float(config.get("max_visual_width", 18)),
+        max_words=None if max_words == 0 else max_words,
+        max_visual_width=None if max_visual_width == 0 else max_visual_width,
         backup=not args.no_backup and bool(config.get("backup", True)),
         word_focus=args.one_word or bool(config.get("word_focus", False)),
         short_word_length=int(config.get("short_word_length", 2)),
+        allow_line_breaks=args.line_breaks or bool(config.get("line_breaks", False)),
+        max_lines=args.max_lines if args.max_lines is not None else int(config.get("max_lines", 1)),
     )
-    if options.max_words < 1 or options.max_visual_width <= 0:
-        raise SystemExit("--max-words must be at least 1 and --max-visual-width must be positive")
+    if (
+        (options.max_words is not None and options.max_words < 1)
+        or (options.max_visual_width is not None and options.max_visual_width <= 0)
+        or options.max_lines < 1
+    ):
+        raise SystemExit("Use 0 to disable --max-words or --max-visual-width; --max-lines must be at least 1")
     ffmpeg_bin = args.ffmpeg_bin or config.get("ffmpeg_bin", "ffmpeg")
     whisper_bin = args.whisper_bin or config.get("whisper_bin", "whisper-cli")
     if not model_path.is_file():

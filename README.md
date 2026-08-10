@@ -118,6 +118,8 @@ subtitles --config config.toml my_video.mp4
 
 Command-line options take precedence over values in the configuration file. Add `--no-backup` to skip creation of the original-SRT backup.
 
+Set either `--max-words` or `--max-visual-width` to `0` to disable that limit. To create multiline cues, use `--line-breaks --max-lines 2`.
+
 ## Development
 
 ```bash

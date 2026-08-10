@@ -6,7 +6,7 @@ struct CapCutSubtitleFormatterApp: App {
     var body: some Scene {
         WindowGroup("CapCut Subtitle Formatter") {
             ContentView()
-                .frame(minWidth: 720, idealWidth: 760, minHeight: 560, idealHeight: 590)
+                .frame(minWidth: 720, idealWidth: 760, minHeight: 610, idealHeight: 660)
         }
         .windowResizability(.contentSize)
     }
@@ -18,29 +18,19 @@ private enum OutputKind: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-private enum CaptionStyle: String, CaseIterable, Identifiable {
-    case balanced = "Обычный · до 4 слов"
-    case short = "Короткие фразы · до 2 слов"
-    case wordFocus = "По словам · короткие слова вместе"
-    var id: String { rawValue }
-
-    var arguments: [String] {
-        switch self {
-        case .balanced: return ["--max-words", "4", "--max-visual-width", "18"]
-        case .short: return ["--max-words", "2", "--max-visual-width", "12"]
-        case .wordFocus: return ["--one-word"]
-        }
-    }
-}
-
 struct ContentView: View {
     @State private var videoURL: URL?
     @State private var outputURL: URL?
     @State private var modelURL = defaultModelURL()
     @State private var outputKind: OutputKind = .subtitles
-    @State private var captionStyle: CaptionStyle = .balanced
+    @State private var wordLimit = "4"
+    @State private var visualWidth = "18"
+    @State private var allowLineBreaks = false
+    @State private var maxLines = "1"
+    @State private var wordFocus = false
     @State private var isProcessing = false
     @State private var status = "Выберите видео, папку для результата и модель Whisper."
+    @State private var generatedFolderURL: URL?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -80,7 +70,7 @@ struct ContentView: View {
                 .padding(4)
             }
 
-            GroupBox("Результат") {
+            GroupBox {
                 VStack(alignment: .leading, spacing: 12) {
                     Picker("Создать", selection: $outputKind) {
                         ForEach(OutputKind.allCases) { kind in Text(kind.rawValue).tag(kind) }
@@ -88,9 +78,22 @@ struct ContentView: View {
                     .pickerStyle(.segmented)
 
                     if outputKind == .subtitles {
-                        Picker("Стиль", selection: $captionStyle) {
-                            ForEach(CaptionStyle.allCases) { style in Text(style.rawValue).tag(style) }
+                        HStack(spacing: 12) {
+                            LimitField(title: "Слов в субтитре", placeholder: "без лимита", value: $wordLimit)
+                            LimitField(title: "Визуальная ширина", placeholder: "без лимита", value: $visualWidth)
                         }
+                        Text("Оставьте поле пустым, чтобы не ограничивать этот параметр.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Toggle("Делать перенос строк", isOn: $allowLineBreaks)
+                        if allowLineBreaks {
+                            HStack {
+                                Text("Максимум строк в субтитре")
+                                TextField("1", text: $maxLines)
+                                    .frame(width: 55)
+                            }
+                        }
+                        Toggle("По словам: короткие слова показывать вместе с обычными", isOn: $wordFocus)
                     }
                 }
                 .padding(4)
@@ -109,6 +112,13 @@ struct ContentView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .disabled(videoURL == nil || outputURL == nil || modelURL == nil || isProcessing)
+                if let generatedFolderURL {
+                    Button("Открыть папку с готовыми файлами") {
+                        NSWorkspace.shared.open(generatedFolderURL)
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity)
+                }
             }
         }
         .padding(24)
@@ -156,13 +166,35 @@ struct ContentView: View {
         isProcessing = true
         status = "Обрабатываю \(videoURL.lastPathComponent)…"
         let kind = outputKind
-        let style = captionStyle
+        let settings = CaptionSettings(
+            wordLimit: wordLimit.trimmingCharacters(in: .whitespacesAndNewlines),
+            visualWidth: visualWidth.trimmingCharacters(in: .whitespacesAndNewlines),
+            allowLineBreaks: allowLineBreaks,
+            maxLines: maxLines.trimmingCharacters(in: .whitespacesAndNewlines),
+            wordFocus: wordFocus
+        )
+        generatedFolderURL = nil
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = runBackend(video: videoURL, output: outputURL, model: modelURL, kind: kind, style: style)
+            let result = runBackend(video: videoURL, output: outputURL, model: modelURL, kind: kind, settings: settings)
             DispatchQueue.main.async {
                 isProcessing = false
-                status = result
+                status = result.message
+                if result.success { generatedFolderURL = outputURL }
             }
+        }
+    }
+}
+
+private struct LimitField: View {
+    let title: String
+    let placeholder: String
+    @Binding var value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            TextField(placeholder, text: $value)
+                .textFieldStyle(.roundedBorder)
         }
     }
 }
@@ -197,21 +229,43 @@ private func defaultModelURL() -> URL? {
     return FileManager.default.fileExists(atPath: url.path) ? url : nil
 }
 
-private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, style: CaptionStyle) -> String {
+private struct CaptionSettings {
+    let wordLimit: String
+    let visualWidth: String
+    let allowLineBreaks: Bool
+    let maxLines: String
+    let wordFocus: Bool
+}
+
+private struct BackendResult {
+    let success: Bool
+    let message: String
+}
+
+private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, settings: CaptionSettings) -> BackendResult {
     let candidates = [
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Python/3.9/bin/subtitles").path,
         "/usr/local/bin/subtitles",
         "/opt/homebrew/bin/subtitles",
     ]
     guard let executable = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
-        return "Не найдена команда subtitles. Установите пакет согласно README."
+        return BackendResult(success: false, message: "Не найдена команда subtitles. Установите пакет согласно README.")
     }
     let process = Process()
     let outputPipe = Pipe()
     let errorPipe = Pipe()
     process.executableURL = URL(fileURLWithPath: executable)
     var arguments = [video.path, "--output-dir", output.path, "--model-path", model.path, "--language", "ru"]
-    if kind == .transcript { arguments.append("--transcript") } else { arguments += style.arguments }
+    if kind == .transcript {
+        arguments.append("--transcript")
+    } else {
+        arguments += ["--max-words", settings.wordLimit.isEmpty ? "0" : settings.wordLimit]
+        arguments += ["--max-visual-width", settings.visualWidth.isEmpty ? "0" : settings.visualWidth]
+        if settings.wordFocus { arguments.append("--one-word") }
+        if settings.allowLineBreaks {
+            arguments += ["--line-breaks", "--max-lines", settings.maxLines.isEmpty ? "1" : settings.maxLines]
+        }
+    }
     process.arguments = arguments
     process.standardOutput = outputPipe
     process.standardError = errorPipe
@@ -220,8 +274,8 @@ private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, s
         process.waitUntilExit()
         let data = process.terminationStatus == 0 ? outputPipe.fileHandleForReading.readDataToEndOfFile() : errorPipe.fileHandleForReading.readDataToEndOfFile()
         let message = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return process.terminationStatus == 0 ? "Готово. \(message)" : "Ошибка: \(message)"
+        return BackendResult(success: process.terminationStatus == 0, message: process.terminationStatus == 0 ? "Готово. \(message)" : "Ошибка: \(message)")
     } catch {
-        return "Не удалось запустить обработку: \(error.localizedDescription)"
+        return BackendResult(success: false, message: "Не удалось запустить обработку: \(error.localizedDescription)")
     }
 }

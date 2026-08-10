@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from .srt import Subtitle, read_srt, write_srt
 
@@ -14,11 +14,13 @@ WIDE_CHARS = set("MWШЩЖЮФЫМДЦЪWmw")
 
 @dataclass(frozen=True)
 class FormatOptions:
-    max_words: int = 4
-    max_visual_width: float = 18.0
+    max_words: Optional[int] = 4
+    max_visual_width: Optional[float] = 18.0
     backup: bool = True
     word_focus: bool = False
     short_word_length: int = 2
+    allow_line_breaks: bool = False
+    max_lines: int = 1
 
 
 def char_width(char: str) -> float:
@@ -45,8 +47,8 @@ def split_text(text: str, options: FormatOptions) -> List[str]:
     for word in text.split():
         candidate = " ".join(current + [word])
         exceeds_limits = (
-            visual_width(candidate) > options.max_visual_width
-            or len(current) + 1 > options.max_words
+            (options.max_visual_width is not None and visual_width(candidate) > options.max_visual_width)
+            or (options.max_words is not None and len(current) + 1 > options.max_words)
         )
         if current and exceeds_limits:
             chunks.append(" ".join(current))
@@ -111,8 +113,29 @@ def format_subtitles(subtitles: List[Subtitle], options: FormatOptions) -> List[
     result = []
     for subtitle in subtitles:
         chunks = split_text(subtitle.text, options)
-        for chunk, (start_ms, end_ms) in zip(chunks, split_timing(subtitle.start_ms, subtitle.end_ms, chunks)):
-            result.append(Subtitle(start_ms, end_ms, chunk))
+        split_cues = [
+            Subtitle(start_ms, end_ms, chunk)
+            for chunk, (start_ms, end_ms) in zip(chunks, split_timing(subtitle.start_ms, subtitle.end_ms, chunks))
+        ]
+        result.extend(combine_lines(split_cues, options))
+    return result
+
+
+def combine_lines(subtitles: List[Subtitle], options: FormatOptions) -> List[Subtitle]:
+    """Combine adjacent fragments into multiline SRT cues when requested."""
+    if not options.allow_line_breaks or options.max_lines <= 1:
+        return subtitles
+
+    result = []
+    for index in range(0, len(subtitles), options.max_lines):
+        group = subtitles[index:index + options.max_lines]
+        result.append(
+            Subtitle(
+                group[0].start_ms,
+                group[-1].end_ms,
+                "\n".join(item.text for item in group),
+            )
+        )
     return result
 
 
