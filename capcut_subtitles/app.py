@@ -41,53 +41,62 @@ class SubtitleApp:
         self.model_summary = tk.StringVar(value=self._short_path(Path(self.model.get())))
         self.status = tk.StringVar(value="Выберите видео и нажмите «Создать файл».")
 
-        frame = tk.Frame(root, padx=24, pady=20, bg="#F3F6FA")
+        frame = tk.Frame(root, padx=28, pady=24, bg="#F3F6FA")
         frame.pack(fill="both", expand=True)
-        tk.Label(frame, text="Субтитры и расшифровка из локального видео", font=("Helvetica", 19, "bold"), fg="#172033", bg="#F3F6FA").pack(anchor="w")
-        tk.Label(frame, text="Видео остаётся на вашем компьютере. Ссылки из интернета не используются.", font=("Helvetica", 11), fg="#5C667A", bg="#F3F6FA").pack(anchor="w", pady=(4, 14))
+        self.intro = tk.Text(frame, height=3, borderwidth=0, highlightthickness=0, bg="#F3F6FA", fg="#101828", font=("Helvetica", 18, "bold"), wrap="word")
+        self.intro.insert("1.0", "Создайте субтитры или полный текст из видео\n")
+        self.intro.insert("end", "Видео остаётся на вашем компьютере. Ссылки из интернета не используются.", ("subtle",))
+        self.intro.tag_configure("subtle", font=("Helvetica", 11), foreground="#667085")
+        self.intro.configure(state="disabled")
+        self.intro.pack(fill="x", pady=(0, 12))
 
-        self._selection_card(frame, "1", "Выберите видео", "Файл MP4, MOV, MKV, AVI или M4V", "Выбрать видео…", self.video_summary, self.choose_video)
-        self._selection_card(frame, "2", "Куда сохранить результат", "Там появится .srt или .txt файл", "Выбрать папку…", self.destination_summary, self.choose_destination)
-        self._selection_card(frame, "3", "Модель распознавания", "Уже выбрана ваша модель Whisper", "Изменить модель…", self.model_summary, self.choose_model)
+        self.video_box = tk.Text(frame, height=7, bg="#FFFFFF", fg="#1D2939", font=("Helvetica", 13), wrap="word", relief="flat", highlightbackground="#98AAB9", highlightcolor="#2563EB", highlightthickness=2, padx=14, pady=12)
+        self._set_video_box()
+        self.video_box.configure(state="disabled")
+        self.video_box.pack(fill="x")
 
-        options = tk.Frame(frame, bg="#FFFFFF", highlightbackground="#D9E0EA", highlightthickness=1, padx=16, pady=12)
-        options.pack(fill="x", pady=(14, 0))
-        tk.Label(options, text="Что создать", font=("Helvetica", 13, "bold"), fg="#172033", bg="#FFFFFF").grid(row=0, column=0, sticky="w")
+        file_buttons = tk.Frame(frame, bg="#F3F6FA")
+        file_buttons.pack(fill="x", pady=(10, 12))
+        tk.Button(file_buttons, text="Выбрать видео…", command=self.choose_video, bg="#FFFFFF", activebackground="#E9EFF8", fg="#1D2939", font=("Helvetica", 12, "bold"), padx=14, pady=7).pack(side="left")
+        tk.Button(file_buttons, text="Очистить", command=self.clear_video, bg="#F3F6FA", activebackground="#E9EFF8", fg="#667085", font=("Helvetica", 11), relief="flat", padx=12, pady=7).pack(side="left", padx=(8, 0))
+
+        folder_row = tk.Frame(frame, bg="#F3F6FA")
+        folder_row.pack(fill="x", pady=(0, 8))
+        tk.Button(folder_row, text="Куда сохранить…", command=self.choose_destination, bg="#FFFFFF", activebackground="#E9EFF8", fg="#1D2939", font=("Helvetica", 11, "bold"), padx=12, pady=6).pack(side="left")
+        self.destination_field = tk.Entry(folder_row, textvariable=self.destination_summary, state="readonly", readonlybackground="#FFFFFF", fg="#1D4ED8", font=("Helvetica", 11), relief="solid", borderwidth=1)
+        self.destination_field.pack(side="left", fill="x", expand=True, padx=(12, 0), ipady=6)
+
+        model_row = tk.Frame(frame, bg="#F3F6FA")
+        model_row.pack(fill="x", pady=(0, 14))
+        tk.Button(model_row, text="Модель Whisper…", command=self.choose_model, bg="#FFFFFF", activebackground="#E9EFF8", fg="#1D2939", font=("Helvetica", 11, "bold"), padx=12, pady=6).pack(side="left")
+        self.model_field = tk.Entry(model_row, textvariable=self.model_summary, state="readonly", readonlybackground="#FFFFFF", fg="#1D4ED8", font=("Helvetica", 11), relief="solid", borderwidth=1)
+        self.model_field.pack(side="left", fill="x", expand=True, padx=(12, 0), ipady=6)
+
+        options = tk.Frame(frame, bg="#FFFFFF", relief="solid", borderwidth=1, padx=14, pady=10)
+        options.pack(fill="x")
         type_frame = tk.Frame(options, bg="#FFFFFF")
-        type_frame.grid(row=1, column=0, sticky="w", pady=(7, 8))
-        tk.Radiobutton(type_frame, text="Субтитры для CapCut (SRT)", variable=self.result_type, value="subtitles", command=self.update_style_state, bg="#FFFFFF", activebackground="#FFFFFF", fg="#172033", font=("Helvetica", 12)).grid(row=0, column=0, padx=(0, 18))
-        tk.Radiobutton(type_frame, text="Полный текст (TXT)", variable=self.result_type, value="transcript", command=self.update_style_state, bg="#FFFFFF", activebackground="#FFFFFF", fg="#172033", font=("Helvetica", 12)).grid(row=0, column=1)
-        tk.Label(options, text="Стиль субтитров", fg="#334155", bg="#FFFFFF", font=("Helvetica", 11, "bold")).grid(row=2, column=0, sticky="w")
+        type_frame.pack(anchor="w")
+        tk.Radiobutton(type_frame, text="Субтитры для CapCut (SRT)", variable=self.result_type, value="subtitles", command=self.update_style_state, bg="#FFFFFF", activebackground="#FFFFFF", fg="#172033", font=("Helvetica", 12)).pack(side="left", padx=(0, 20))
+        tk.Radiobutton(type_frame, text="Полный текст (TXT)", variable=self.result_type, value="transcript", command=self.update_style_state, bg="#FFFFFF", activebackground="#FFFFFF", fg="#172033", font=("Helvetica", 12)).pack(side="left")
         self.style_box = tk.OptionMenu(options, self.style, *STYLE_OPTIONS)
-        self.style_box.configure(width=48, anchor="w", bg="#E9EFF8", activebackground="#D9E7FB", highlightthickness=0)
-        self.style_box.grid(row=3, column=0, sticky="w", pady=(3, 0))
+        self.style_box.configure(width=50, anchor="w", bg="#E9EFF8", activebackground="#D9E7FB", highlightthickness=0)
+        self.style_box.pack(anchor="w", pady=(8, 0))
 
-        bottom = tk.Frame(frame, bg="#F3F6FA")
-        bottom.pack(fill="x", pady=(14, 0))
-        self.start_button = tk.Button(bottom, text="Создать файл", command=self.start, bg="#2563EB", activebackground="#1D4ED8", fg="#FFFFFF", activeforeground="#FFFFFF", font=("Helvetica", 13, "bold"), padx=18, pady=8, relief="flat")
-        self.start_button.pack(side="right")
-        tk.Label(bottom, textvariable=self.status, wraplength=500, anchor="w", justify="left", fg="#455468", bg="#F3F6FA", font=("Helvetica", 11)).pack(side="left", fill="x", expand=True, padx=(0, 12))
+        self.status_field = tk.Entry(frame, textvariable=self.status, state="readonly", readonlybackground="#F3F6FA", fg="#475467", font=("Helvetica", 11), relief="flat")
+        self.status_field.pack(fill="x", pady=(12, 5), ipady=4)
+        self.start_button = tk.Button(frame, text="Создать файл", command=self.start, bg="#2563EB", activebackground="#1D4ED8", fg="#FFFFFF", activeforeground="#FFFFFF", font=("Helvetica", 13, "bold"), padx=18, pady=9, relief="flat")
+        self.start_button.pack(fill="x")
 
-        self.log = tk.Text(frame, height=4, width=80, state="disabled", wrap="word", bg="#FFFFFF", fg="#334155", relief="solid", borderwidth=1)
+        self.log = tk.Text(frame, height=3, width=80, state="disabled", wrap="word", bg="#FFFFFF", fg="#334155", relief="solid", borderwidth=1)
         self.log.pack(fill="x", pady=(10, 0))
         self.root.after(100, self.show_messages)
-
-    def _selection_card(self, parent: tk.Frame, number: str, title: str, description: str, button_text: str, summary: tk.StringVar, command) -> None:
-        card = tk.Frame(parent, bg="#FFFFFF", highlightbackground="#D9E0EA", highlightthickness=1, padx=16, pady=12)
-        card.pack(fill="x", pady=(0, 8))
-        badge = tk.Label(card, text=number, bg="#DBEAFE", fg="#1D4ED8", font=("Helvetica", 12, "bold"), width=2, pady=3)
-        badge.grid(row=0, column=0, rowspan=2, sticky="n", padx=(0, 10))
-        tk.Label(card, text=title, font=("Helvetica", 13, "bold"), fg="#172033", bg="#FFFFFF").grid(row=0, column=1, sticky="w")
-        tk.Label(card, text=description, font=("Helvetica", 10), fg="#64748B", bg="#FFFFFF").grid(row=1, column=1, sticky="w", pady=(2, 0))
-        tk.Button(card, text=button_text, command=command, bg="#E9EFF8", activebackground="#D9E7FB", fg="#1E3A8A", font=("Helvetica", 11, "bold"), relief="flat", padx=12, pady=6).grid(row=0, column=2, rowspan=2, sticky="e", padx=(12, 0))
-        tk.Label(card, textvariable=summary, font=("Helvetica", 10), fg="#2563EB", bg="#FFFFFF", anchor="w", justify="left", wraplength=620).grid(row=2, column=1, columnspan=2, sticky="w", pady=(8, 0))
-        card.columnconfigure(1, weight=1)
 
     def choose_video(self) -> None:
         path = filedialog.askopenfilename(title="Choose a video", filetypes=[("Video files", "*.mp4 *.mov *.mkv *.avi *.m4v"), ("All files", "*")])
         if path:
             self.video.set(path)
             self.video_summary.set(self._short_path(Path(path)))
+            self._set_video_box()
             if not self.destination.get():
                 self.destination.set(str(Path(path).parent))
                 self.destination_summary.set(self._short_path(Path(path).parent))
@@ -103,6 +112,20 @@ class SubtitleApp:
         if path:
             self.model.set(path)
             self.model_summary.set(self._short_path(Path(path)))
+
+    def clear_video(self) -> None:
+        self.video.set("")
+        self.video_summary.set("Видео ещё не выбрано")
+        self._set_video_box()
+
+    def _set_video_box(self) -> None:
+        self.video_box.configure(state="normal")
+        self.video_box.delete("1.0", tk.END)
+        if self.video.get():
+            self.video_box.insert("1.0", "Выбрано видео\n\n{}\n\nНажмите «Создать файл», когда всё настроено.".format(self.video_summary.get()))
+        else:
+            self.video_box.insert("1.0", "Шаг 1 — выберите видео\n\nПеретащите видео сюда или нажмите кнопку «Выбрать видео…» ниже.\nПоддерживаются MP4, MOV, MKV, AVI и M4V.")
+        self.video_box.configure(state="disabled")
 
     def update_style_state(self) -> None:
         self.style_box.configure(state="normal" if self.result_type.get() == "subtitles" else "disabled")
