@@ -1,26 +1,28 @@
-# CapCut Subtitle Formatter
+# CapCut Subtitle Generator for macOS
 
-A small command-line tool that creates neat SRT subtitles for CapCut Desktop. It extracts audio with `ffmpeg`, transcribes speech with `whisper.cpp`, and splits long captions into short fragments without breaking words.
+A native macOS app for creating CapCut-ready subtitles or a full transcript from a local video. Choose a video, output folder, and Whisper model in a regular macOS window—no terminal commands are needed for day-to-day use.
 
-## Features
+## What it does
 
-- Runs `ffmpeg` and `whisper.cpp` (`whisper-cli`) from one command.
-- Creates an SRT file next to the source video.
-- Limits the number of words and approximate visual width of each caption.
-- Never splits a word in the middle.
-- Allocates each original cue's duration among new fragments proportionally to their length.
-- Saves the original SRT as `video.original.srt` before formatting it.
-
-CapCut centers the text itself, so the tool never adds leading spaces.
+- Creates an SRT file for CapCut or a plain-text transcript (`.txt`).
+- Uses local `ffmpeg` and `whisper.cpp`; videos are never uploaded anywhere.
+- Lets you choose the destination folder directly in the app.
+- Splits captions without ever breaking a word.
+- Supports independent limits for words per line and approximate visual width.
+- Supports one, two, or three lines in one subtitle.
+- When the word limit is `1`, short Russian words such as `в`, `не`, and `я` stay with a neighbouring regular word instead of flashing alone.
+- Retains the pre-formatted SRT as `video.original.srt`.
+- Opens the output folder when processing is complete.
 
 ## Requirements
 
+- macOS 13 or later.
+- Xcode Command Line Tools (only to build the app from source).
 - Python 3.9 or later.
-- [ffmpeg](https://ffmpeg.org/), available as the `ffmpeg` command.
-- [whisper.cpp](https://github.com/ggerganov/whisper.cpp), available as the `whisper-cli` command.
-- A whisper.cpp model, for example `ggml-small.bin`.
+- [ffmpeg](https://ffmpeg.org/) and [whisper.cpp](https://github.com/ggerganov/whisper.cpp), available as `ffmpeg` and `whisper-cli`.
+- A whisper.cpp model, such as `ggml-small.bin`.
 
-For example, on macOS with Homebrew:
+Example for macOS with Homebrew:
 
 ```bash
 brew install ffmpeg whisper-cpp
@@ -28,103 +30,42 @@ mkdir -p ~/whisper-models
 # Download a whisper.cpp model to ~/whisper-models/ggml-small.bin
 ```
 
-## Installation
+## Install and build
 
-Once the package is published to PyPI:
+Install the processing backend from this repository:
 
 ```bash
-pip install capcut-subtitles
+python3 -m pip install git+https://github.com/devriez/subtitles-generator-mac.git
 ```
 
-Until then, install it directly from GitHub:
+Build and open the app:
 
 ```bash
-pip install git+https://github.com/devriez/subtitles-generator.git
-```
-
-For local development:
-
-```bash
-git clone https://github.com/devriez/subtitles-generator.git
-cd subtitles-generator
-python3 -m pip install -e .
-```
-
-## Usage
-
-```bash
-subtitles my_video.mp4
-```
-
-### Desktop app
-
-To create a double-clickable macOS application bundle from the source code:
-
-```bash
+git clone git@github.com:devriez/subtitles-generator-mac.git
+cd subtitles-generator-mac
 zsh scripts/build_macos_app.sh
 open "dist/CapCut Subtitle Formatter.app"
 ```
 
-The native SwiftUI interface shows the selected video, output folder, and Whisper model directly in the window. It runs the installed `subtitles` command as its processing backend, so users still need to install this package, `ffmpeg`, `whisper.cpp`, and choose a local Whisper model. A release bundle can later include the backend for a Python-free installation.
+## Use the app
 
-Choose a local video, an output folder, and a result type:
+1. Click **Choose video** and select a local video.
+2. Click **Choose output folder**.
+3. Choose the Whisper model, if the default model is not correct.
+4. Choose **SRT subtitles** or **Full TXT transcript**.
+5. For subtitles, set either or both of these limits:
+   - **Words per subtitle**: leave blank to disable the word limit.
+   - **Visual width**: leave blank to disable the visual-width limit.
+6. Select one, two, or three lines per subtitle.
+7. Click **Create file**.
 
-- **CapCut subtitles (SRT)** creates formatted captions and an `.original.srt` backup.
-- **Full transcript (TXT)** creates a plain-text transcript that can be shared or analysed.
-
-For subtitles, choose one of three styles: the default balanced style (up to four words and visual width 18), short phrases (up to two words and visual width 12), or **Word focus**. Word focus keeps one regular word with neighbouring short words such as `я`, `в`, and `не`, so they do not flash by on their own.
-
-The following files will appear next to the video:
-
-```text
-my_video.srt
-my_video.original.srt
-```
-
-You can pass multiple videos:
-
-```bash
-subtitles first.mp4 second.mp4
-```
-
-Or use a shell wildcard:
-
-```bash
-subtitles *.mp4
-```
-
-By default, the tool looks for the model at `~/whisper-models/ggml-small.bin`. To use another model, pass its path explicitly:
-
-```bash
-subtitles my_video.mp4 --model-path ~/Downloads/ggml-medium.bin
-```
-
-## Configuration
-
-The common settings are available as command-line options:
-
-```bash
-subtitles my_video.mp4 \
-  --language ru \
-  --max-words 4 \
-  --max-visual-width 18
-```
-
-Alternatively, copy [`examples/config.toml`](examples/config.toml) and pass it to the command:
-
-```bash
-subtitles --config config.toml my_video.mp4
-```
-
-Command-line options take precedence over values in the configuration file. Add `--no-backup` to skip creation of the original-SRT backup.
-
-Set either `--max-words` or `--max-visual-width` to `0` to disable that limit. To create multiline cues, use `--line-breaks --max-lines 2`.
+Each line respects the selected word and visual-width limits. If you select two or three lines, that many adjacent lines are combined into one multiline SRT cue.
 
 ## Development
 
 ```bash
-python3 -m pip install -e .
 python3 -m unittest discover -s tests
+zsh scripts/build_macos_app.sh
 ```
 
 ## License

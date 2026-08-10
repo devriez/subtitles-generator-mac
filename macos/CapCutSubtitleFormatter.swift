@@ -244,12 +244,15 @@ private struct BackendResult {
 }
 
 private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, settings: CaptionSettings) -> BackendResult {
-    let candidates = [
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Python/3.9/bin/subtitles").path,
+    let fileManager = FileManager.default
+    let userPythonDirectory = fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library/Python")
+    let userPythonCandidates = (try? fileManager.contentsOfDirectory(at: userPythonDirectory, includingPropertiesForKeys: nil))?
+        .map { $0.appendingPathComponent("bin/subtitles").path } ?? []
+    let candidates = userPythonCandidates + [
         "/usr/local/bin/subtitles",
         "/opt/homebrew/bin/subtitles",
     ]
-    guard let executable = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+    guard let executable = candidates.first(where: { fileManager.isExecutableFile(atPath: $0) }) else {
         return BackendResult(success: false, message: "Не найдена команда subtitles. Установите пакет согласно README.")
     }
     let process = Process()
