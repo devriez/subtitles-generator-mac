@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .formatter import FormatOptions, format_srt
-from .whisper import generate_srt
+from .whisper import generate_srt, generate_transcript
 
 
 def _load_config(path: Path) -> Dict[str, Any]:
@@ -34,6 +34,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--model", help="Model name under --models-dir (default: small)")
     parser.add_argument("--models-dir", type=Path, help="Directory containing ggml-<model>.bin files")
     parser.add_argument("--model-path", type=Path, help="Exact path to a whisper.cpp model")
+    parser.add_argument("--output-dir", type=Path, help="Folder for generated files (default: next to each video)")
+    parser.add_argument("--transcript", action="store_true", help="Create a full plain-text transcript instead of subtitles")
     parser.add_argument("--ffmpeg-bin", help="ffmpeg executable (default: ffmpeg)")
     parser.add_argument("--whisper-bin", help="whisper.cpp executable (default: whisper-cli)")
     parser.add_argument("--max-words", type=int, help="Maximum words in one cue (default: 4)")
@@ -63,6 +65,8 @@ def main(argv: Optional[List[str]] = None) -> None:
     whisper_bin = args.whisper_bin or config.get("whisper_bin", "whisper-cli")
     if not model_path.is_file():
         raise SystemExit("Whisper model not found: {}".format(model_path))
+    if args.output_dir and not args.output_dir.expanduser().is_dir():
+        raise SystemExit("Output folder not found: {}".format(args.output_dir))
     for executable in (ffmpeg_bin, whisper_bin):
         if not shutil.which(executable):
             raise SystemExit("Executable not found in PATH: {}".format(executable))
@@ -75,7 +79,13 @@ def main(argv: Optional[List[str]] = None) -> None:
             continue
         try:
             print("Transcribing {}…".format(video.name))
-            srt_path = generate_srt(video, video.with_suffix(""), language, model_path, ffmpeg_bin, whisper_bin)
+            output_dir = args.output_dir.expanduser().resolve() if args.output_dir else video.parent
+            output_base = output_dir / video.stem
+            if args.transcript:
+                transcript_path = generate_transcript(video, output_base, language, model_path, ffmpeg_bin, whisper_bin)
+                print("Done: {}".format(transcript_path.name))
+                continue
+            srt_path = generate_srt(video, output_base, language, model_path, ffmpeg_bin, whisper_bin)
             before, after, backup = format_srt(srt_path, options)
             if backup:
                 print("Original saved: {}".format(backup.name))

@@ -16,7 +16,6 @@ setup(
         "console_scripts": [
             "subtitles=capcut_subtitles.cli:main",
             "capcut-subtitles=capcut_subtitles.cli:main",
-            "subtitles-app=capcut_subtitles.app:main",
         ]
     },
 )

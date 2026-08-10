@@ -58,21 +58,14 @@ subtitles my_video.mp4
 
 ### Desktop app
 
-Launch the local desktop interface with:
-
-```bash
-subtitles-app
-```
-
 To create a double-clickable macOS application bundle from the source code:
 
 ```bash
-python3 -m pip install py2app
-python3 setup_app.py py2app
+zsh scripts/build_macos_app.sh
 open "dist/CapCut Subtitle Formatter.app"
 ```
 
-The generated `.app` includes the interface; users still need to install `ffmpeg`, `whisper.cpp`, and choose a local whisper model in the app. A release bundle can be shared without requiring Python.
+The native SwiftUI interface shows the selected video, output folder, and Whisper model directly in the window. It runs the installed `subtitles` command as its processing backend, so users still need to install this package, `ffmpeg`, `whisper.cpp`, and choose a local Whisper model. A release bundle can later include the backend for a Python-free installation.
 
 Choose a local video, an output folder, and a result type:
 
