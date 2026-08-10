@@ -90,12 +90,13 @@ struct ContentView: View {
                         }
                         HStack {
                             Text("Строк в одном субтитре")
-                            Picker("Строк в одном субтитре", selection: $maxLines) {
+                            Picker("", selection: $maxLines) {
                                 ForEach(1...3, id: \.self) { lineCount in
                                     Text("\(lineCount)").tag(lineCount)
                                 }
                             }
                             .pickerStyle(.segmented)
+                            .labelsHidden()
                             .frame(width: 150)
                         }
                     }
