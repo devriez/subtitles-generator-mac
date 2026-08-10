@@ -3,6 +3,13 @@ import SwiftUI
 
 @main
 struct CapCutSubtitleFormatterApp: App {
+    init() {
+        if let iconURL = Bundle.main.url(forResource: "subtitle-generator-icon", withExtension: "png"),
+           let icon = NSImage(contentsOf: iconURL) {
+            NSApplication.shared.applicationIconImage = icon
+        }
+    }
+
     var body: some Scene {
         WindowGroup("Subtitle Generator") {
             ContentView()
