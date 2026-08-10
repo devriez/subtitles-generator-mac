@@ -1,4 +1,4 @@
-# CapCut Subtitle Generator for macOS
+# Subtitle Generator for macOS
 
 A native macOS app for creating CapCut-ready subtitles or a full transcript from a local video. Choose a video, output folder, and Whisper model in a regular macOS window—no terminal commands are needed for day-to-day use.
 
@@ -44,7 +44,7 @@ Build and open the app:
 git clone git@github.com:devriez/subtitles-generator-mac.git
 cd subtitles-generator-mac
 zsh scripts/build_macos_app.sh
-open "dist/CapCut Subtitle Formatter.app"
+open "dist/Subtitle Generator.app"
 ```
 
 ## Use the app

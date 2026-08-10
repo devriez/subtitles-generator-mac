@@ -4,7 +4,7 @@ import SwiftUI
 @main
 struct CapCutSubtitleFormatterApp: App {
     var body: some Scene {
-        WindowGroup("CapCut Subtitle Formatter") {
+        WindowGroup("Subtitle Generator") {
             ContentView()
                 .frame(minWidth: 720, idealWidth: 760, minHeight: 610, idealHeight: 660)
         }
@@ -33,7 +33,7 @@ struct ContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("CapCut Subtitle Formatter")
+                Text("Subtitle Generator")
                     .font(.system(size: 25, weight: .bold))
                 Text("Создавайте SRT-субтитры или полный текст из локального видео.")
                     .foregroundStyle(.secondary)

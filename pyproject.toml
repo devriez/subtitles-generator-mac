@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "capcut-subtitles"
 version = "0.1.0"
-description = "Generate neatly formatted SRT subtitles for CapCut Desktop using whisper.cpp"
+description = "Generate neatly formatted SRT subtitles with whisper.cpp"
 readme = "README.md"
 requires-python = ">=3.9"
 license = {file = "LICENSE"}
