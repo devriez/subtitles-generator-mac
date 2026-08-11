@@ -301,6 +301,14 @@ private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, s
         }
     }
     process.arguments = arguments
+    // Apps launched from Finder do not inherit the PATH configured in ~/.zshrc.
+    // Include the standard Homebrew locations so the installed ffmpeg and
+    // whisper-cli are available just as they are in Terminal.
+    var environment = ProcessInfo.processInfo.environment
+    let standardPaths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+    let inheritedPath = environment["PATH"].map { $0.split(separator: ":").map(String.init) } ?? []
+    environment["PATH"] = Array(Set(standardPaths + inheritedPath)).joined(separator: ":")
+    process.environment = environment
     process.standardOutput = outputPipe
     process.standardError = errorPipe
     do {
