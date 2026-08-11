@@ -26,7 +26,7 @@ def generate_srt(
             [whisper_bin, "-m", str(model_path), "-f", str(audio_path), "-l", language, "-osrt", "-of", str(output_base)],
             check=True,
         )
-    result = output_base.with_suffix(".srt")
+    result = Path("{}.srt".format(output_base))
     if not result.is_file():
         raise RuntimeError("whisper-cli completed but did not create {}".format(result))
     return result

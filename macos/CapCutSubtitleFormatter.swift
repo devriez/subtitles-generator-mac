@@ -107,8 +107,8 @@ struct ContentView: View {
 
                     if outputKind == .subtitles {
                         HStack(spacing: 12) {
-                            LimitField(title: "Слов в субтитре", placeholder: "без лимита", value: $wordLimit)
-                            LimitField(title: "Визуальная ширина", placeholder: "без лимита", value: $visualWidth)
+                            LimitField(title: "Максимально слов в субтитре", placeholder: "без лимита", value: $wordLimit)
+                            LimitField(title: "Максимальная визуальная ширина", placeholder: "без лимита", value: $visualWidth)
                         }
                         Text("Оставьте поле пустым, чтобы не ограничивать этот параметр.")
                             .font(.body)
