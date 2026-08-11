@@ -45,3 +45,13 @@ class FormatterTests(unittest.TestCase):
             self.assertEqual(backup, Path(directory) / "video.original.srt")
             self.assertTrue(backup.is_file())
             self.assertTrue(path.read_text(encoding="utf-8").startswith("1\n"))
+
+    def test_format_srt_can_write_to_a_separate_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "video.whisper.srt"
+            result = Path(directory) / "video.generator.srt"
+            original = "1\n00:00:00,000 --> 00:00:04,000\nРаз два три четыре\n"
+            source.write_text(original, encoding="utf-8")
+            format_srt(source, FormatOptions(max_words=2, max_visual_width=100), output_path=result)
+            self.assertEqual(source.read_text(encoding="utf-8"), original)
+            self.assertTrue(result.is_file())

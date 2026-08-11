@@ -43,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--one-word", action="store_true", help="Show one regular word with adjacent short words")
     parser.add_argument("--line-breaks", action="store_true", help="Combine fragments into multiline SRT cues")
     parser.add_argument("--max-lines", type=int, help="Maximum lines in a multiline cue (default: 1)")
-    parser.add_argument("--no-backup", action="store_true", help="Do not retain <video>.original.srt")
+    parser.add_argument("--no-backup", action="store_true", help="Do not retain <video>.whisper.srt")
     return parser
 
 
@@ -95,11 +95,15 @@ def main(argv: Optional[List[str]] = None) -> None:
                 transcript_path = generate_transcript(video, output_base, language, model_path, ffmpeg_bin, whisper_bin)
                 print("Done: {}".format(transcript_path.name))
                 continue
-            srt_path = generate_srt(video, output_base, language, model_path, ffmpeg_bin, whisper_bin)
-            before, after, backup = format_srt(srt_path, options)
-            if backup:
-                print("Original saved: {}".format(backup.name))
-            print("Done: {} ({} cues → {})".format(srt_path.name, before, after))
+            whisper_base = output_dir / "{}.whisper".format(video.stem)
+            whisper_path = generate_srt(video, whisper_base, language, model_path, ffmpeg_bin, whisper_bin)
+            generator_path = output_dir / "{}.generator.srt".format(video.stem)
+            before, after, _ = format_srt(whisper_path, options, output_path=generator_path)
+            if not options.backup:
+                whisper_path.unlink(missing_ok=True)
+            else:
+                print("Whisper source: {}".format(whisper_path.name))
+            print("Done: {} ({} cues → {})".format(generator_path.name, before, after))
         except Exception as error:
             print("Failed for {}: {}".format(video.name, error), file=sys.stderr)
             failures += 1

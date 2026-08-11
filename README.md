@@ -11,7 +11,7 @@ A native macOS app for creating CapCut-ready subtitles or a full transcript from
 - Supports independent limits for words per line and approximate visual width.
 - Supports one, two, or three lines in one subtitle.
 - When the word limit is `1`, short Russian words such as `в`, `не`, and `я` stay with a neighbouring regular word instead of flashing alone.
-- Retains the pre-formatted SRT as `video.original.srt`.
+- Keeps the raw Whisper result as `video.whisper.srt` and writes the CapCut-ready result as `video.generator.srt`.
 - Opens the output folder when processing is complete.
 
 ## Requirements

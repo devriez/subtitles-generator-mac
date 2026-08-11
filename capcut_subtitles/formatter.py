@@ -139,15 +139,15 @@ def combine_lines(subtitles: List[Subtitle], options: FormatOptions) -> List[Sub
     return result
 
 
-def format_srt(path: Path, options: FormatOptions) -> Tuple[int, int, Path | None]:
-    """Format an SRT in place, retaining its original beside it when requested."""
+def format_srt(path: Path, options: FormatOptions, output_path: Path | None = None) -> Tuple[int, int, Path | None]:
+    """Format an SRT, optionally writing the result to a separate file."""
     original_content = path.read_text(encoding="utf-8-sig")
     subtitles = read_srt(path)
     formatted = format_subtitles(subtitles, options)
     backup_path = None
-    if options.backup:
+    if output_path is None and options.backup:
         backup_path = path.with_name("{}.original{}".format(path.stem, path.suffix))
         if not backup_path.exists():
             backup_path.write_text(original_content, encoding="utf-8")
-    write_srt(path, formatted)
+    write_srt(output_path or path, formatted)
     return len(subtitles), len(formatted), backup_path
