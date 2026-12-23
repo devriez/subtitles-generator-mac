@@ -58,6 +58,7 @@ struct ContentView: View {
     @State private var visualWidth = "18"
     @State private var maxLines = 1
     @State private var isProcessing = false
+    @State private var progress: RecognitionProgress?
     @State private var status = "Выберите видео, папку для результата и модель Whisper."
     @State private var generatedFolderURL: URL?
 
@@ -79,6 +80,7 @@ struct ContentView: View {
                         buttonTitle: videoURL == nil ? "Выбрать видео…" : "Выбрать другое…",
                         action: chooseVideo
                     )
+                    .disabled(isProcessing)
                     Divider()
                     FileRow(
                         title: "Куда сохранить",
@@ -87,6 +89,7 @@ struct ContentView: View {
                         buttonTitle: "Выбрать папку…",
                         action: chooseOutputFolder
                     )
+                    .disabled(isProcessing || generatedFolderURL != nil)
                     Divider()
                     FileRow(
                         title: "Модель Whisper",
@@ -95,6 +98,7 @@ struct ContentView: View {
                         buttonTitle: "Выбрать модель…",
                         action: chooseModel
                     )
+                    .disabled(isProcessing || generatedFolderURL != nil)
                 }
                 .padding(4)
             }
@@ -112,7 +116,6 @@ struct ContentView: View {
                         Text("Английский").tag("en")
                         Text("Французский").tag("fr")
                     }
-                    .disabled(isProcessing)
 
                     if outputKind == .subtitles {
                         HStack(spacing: 12) {
@@ -142,27 +145,35 @@ struct ContentView: View {
                 }
                 .padding(4)
             }
+            .disabled(isProcessing || generatedFolderURL != nil)
 
             VStack(alignment: .leading, spacing: 8) {
-                if isProcessing { ProgressView() }
-                Text(status)
+                if isProcessing {
+                    ProgressView(value: progress?.fraction)
+                        .progressViewStyle(.linear)
+                }
+                Text(progress?.label ?? status)
                     .font(.callout)
                     .foregroundStyle(isProcessing ? .secondary : .primary)
                     .lineLimit(2)
-                Button(action: createFile) {
-                    Text(isProcessing ? "Обработка…" : "Создать файл")
-                        .frame(maxWidth: .infinity)
+                Group {
+                    if let generatedFolderURL {
+                        Button {
+                            NSWorkspace.shared.open(generatedFolderURL)
+                        } label: {
+                            Text("Открыть папку с готовыми файлами")
+                                .frame(maxWidth: .infinity)
+                        }
+                    } else {
+                        Button(action: createFile) {
+                            Text(isProcessing ? "Обработка…" : "Создать файл")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .disabled(videoURL == nil || outputURL == nil || modelURL == nil || isProcessing)
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(videoURL == nil || outputURL == nil || modelURL == nil || isProcessing)
-                if let generatedFolderURL {
-                    Button("Открыть папку с готовыми файлами") {
-                        NSWorkspace.shared.open(generatedFolderURL)
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity)
-                }
             }
         }
         .padding(24)
@@ -175,6 +186,7 @@ struct ContentView: View {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url {
+            generatedFolderURL = nil
             videoURL = url
             if outputURL == nil { outputURL = url.deletingLastPathComponent() }
             status = "Видео выбрано: \(url.lastPathComponent)"
@@ -206,7 +218,7 @@ struct ContentView: View {
     }
 
     private func createFile() {
-        guard let videoURL, let outputURL, let modelURL else { return }
+        guard !isProcessing, generatedFolderURL == nil, let videoURL, let outputURL, let modelURL else { return }
         isProcessing = true
         status = "Обрабатываю \(videoURL.lastPathComponent)…"
         let kind = outputKind
@@ -216,14 +228,14 @@ struct ContentView: View {
             visualWidth: visualWidth.trimmingCharacters(in: .whitespacesAndNewlines),
             maxLines: maxLines
         )
-        generatedFolderURL = nil
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = runBackend(video: videoURL, output: outputURL, model: modelURL, kind: kind, settings: settings) { timestamp in
+            let result = runBackend(video: videoURL, output: outputURL, model: modelURL, kind: kind, settings: settings) { update in
                 DispatchQueue.main.async {
-                    status = "Распознано до \(timestamp)"
+                    progress = update
                 }
             }
             DispatchQueue.main.async {
+                progress = nil
                 isProcessing = false
                 status = result.message
                 if result.success { generatedFolderURL = outputURL }
@@ -288,7 +300,52 @@ private struct BackendResult {
     let message: String
 }
 
-private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, settings: CaptionSettings, onProgress: (String) -> Void) -> BackendResult {
+private struct RecognitionProgress {
+    let elapsed: Double
+    let total: Double?
+
+    var fraction: Double? { total.map { min(elapsed / $0, 1) } }
+
+    var label: String {
+        guard let total else { return "Распознано до \(clock(elapsed))" }
+        return "Распознано \(clock(min(elapsed, total))) из \(clock(total))"
+    }
+
+    private func clock(_ seconds: Double) -> String {
+        let value = Int(seconds.rounded(.down))
+        return String(format: "%02d:%02d:%02d", value / 3600, value / 60 % 60, value % 60)
+    }
+
+    static func segmentEnd(_ line: String) -> Double? {
+        guard line.hasPrefix("["), let arrow = line.range(of: " --> "),
+              let end = line[arrow.upperBound...].firstIndex(of: "]") else { return nil }
+        let parts = line[arrow.upperBound..<end].split(separator: ":")
+        guard parts.count == 3, let hours = Int(parts[0]), let minutes = Int(parts[1]),
+              let seconds = Double(parts[2]), (0...99999).contains(hours),
+              (0..<60).contains(minutes), (0..<60).contains(seconds) else { return nil }
+        return Double(hours * 3600 + minutes * 60) + seconds
+    }
+}
+
+private func mediaDuration(_ video: URL, environment: [String: String]) -> Double? {
+    let probe = Process()
+    probe.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    probe.environment = environment
+    probe.arguments = ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                       "-of", "default=noprint_wrappers=1:nokey=1", video.path]
+    let pipe = Pipe()
+    probe.standardOutput = pipe
+    probe.standardError = FileHandle.nullDevice
+    do { try probe.run() } catch { return nil }
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    probe.waitUntilExit()
+    guard probe.terminationStatus == 0,
+          let duration = Double(String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)),
+          duration.isFinite, duration > 0 else { return nil }
+    return duration
+}
+
+private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, settings: CaptionSettings, onProgress: (RecognitionProgress) -> Void) -> BackendResult {
     let fileManager = FileManager.default
     let userPythonDirectory = fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library/Python")
     let userPythonCandidates = (try? fileManager.contentsOfDirectory(at: userPythonDirectory, includingPropertiesForKeys: nil))?
@@ -327,6 +384,8 @@ private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, s
     process.standardOutput = outputPipe
     process.standardError = outputPipe
     do {
+        let duration = mediaDuration(video, environment: environment)
+        if let duration { onProgress(RecognitionProgress(elapsed: 0, total: duration)) }
         try process.run()
         // Drain both streams while Whisper runs. Waiting first can fill the pipe
         // and block the child indefinitely on long recordings.
@@ -337,8 +396,8 @@ private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, s
             guard !line.isEmpty else { return }
             message = line
             // whisper-cli prints [HH:MM:SS.mmm --> HH:MM:SS.mmm] for each segment.
-            if line.hasPrefix("["), let arrow = line.range(of: " --> ") {
-                onProgress(String(line[arrow.upperBound...].prefix(8)))
+            if let elapsed = RecognitionProgress.segmentEnd(line) {
+                onProgress(RecognitionProgress(elapsed: elapsed, total: duration))
             }
         }
         while true {
@@ -352,7 +411,7 @@ private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, s
         }
         handleLine(pending)
         process.waitUntilExit()
-        return BackendResult(success: process.terminationStatus == 0, message: process.terminationStatus == 0 ? "Готово. \(message)" : "Ошибка: \(message)")
+        return BackendResult(success: process.terminationStatus == 0, message: process.terminationStatus == 0 ? "Готово. Файл сохранён." : "Ошибка: \(message)")
     } catch {
         return BackendResult(success: false, message: "Не удалось запустить обработку: \(error.localizedDescription)")
     }

@@ -57,7 +57,8 @@ open "dist/Subtitle Generator.app"
    - **Words per subtitle**: leave blank to disable the word limit.
    - **Visual width**: leave blank to disable the visual-width limit.
 6. Select one, two, or three lines per subtitle.
-7. Click **Create file**. The status shows the end time of the latest recognized segment. The file is saved after transcription finishes.
+7. Click **Create file**. The status shows the end time of the latest recognized segment and the total video duration when available from ffprobe.
+8. Once the file is saved, **Open folder with finished files** replaces **Create file**. Select another video to start a new transcription.
 
 Each line respects the selected word and visual-width limits. If you select two or three lines, that many adjacent lines are combined into one multiline SRT cue.
 
