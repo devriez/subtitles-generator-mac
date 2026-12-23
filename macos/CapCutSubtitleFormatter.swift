@@ -22,13 +22,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 760, height: 660),
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 710),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
         window.title = "Subtitle Generator"
-        window.contentView = NSHostingView(rootView: ContentView().frame(width: 760, height: 660))
+        window.contentView = NSHostingView(rootView: ContentView().frame(width: 760, height: 710))
         window.isReleasedWhenClosed = false
         window.center()
         window.makeKeyAndOrderFront(nil)
@@ -53,6 +53,7 @@ struct ContentView: View {
     @State private var outputURL: URL?
     @State private var modelURL = defaultModelURL()
     @State private var outputKind: OutputKind = .subtitles
+    @State private var language = "auto"
     @State private var wordLimit = "4"
     @State private var visualWidth = "18"
     @State private var maxLines = 1
@@ -104,6 +105,14 @@ struct ContentView: View {
                         ForEach(OutputKind.allCases) { kind in Text(kind.rawValue).tag(kind) }
                     }
                     .pickerStyle(.segmented)
+
+                    Picker("Язык речи", selection: $language) {
+                        Text("Определить автоматически").tag("auto")
+                        Text("Русский").tag("ru")
+                        Text("Английский").tag("en")
+                        Text("Французский").tag("fr")
+                    }
+                    .disabled(isProcessing)
 
                     if outputKind == .subtitles {
                         HStack(spacing: 12) {
@@ -202,13 +211,18 @@ struct ContentView: View {
         status = "Обрабатываю \(videoURL.lastPathComponent)…"
         let kind = outputKind
         let settings = CaptionSettings(
+            language: language,
             wordLimit: wordLimit.trimmingCharacters(in: .whitespacesAndNewlines),
             visualWidth: visualWidth.trimmingCharacters(in: .whitespacesAndNewlines),
             maxLines: maxLines
         )
         generatedFolderURL = nil
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = runBackend(video: videoURL, output: outputURL, model: modelURL, kind: kind, settings: settings)
+            let result = runBackend(video: videoURL, output: outputURL, model: modelURL, kind: kind, settings: settings) { timestamp in
+                DispatchQueue.main.async {
+                    status = "Распознано до \(timestamp)"
+                }
+            }
             DispatchQueue.main.async {
                 isProcessing = false
                 status = result.message
@@ -263,6 +277,7 @@ private func defaultModelURL() -> URL? {
 }
 
 private struct CaptionSettings {
+    let language: String
     let wordLimit: String
     let visualWidth: String
     let maxLines: Int
@@ -273,7 +288,7 @@ private struct BackendResult {
     let message: String
 }
 
-private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, settings: CaptionSettings) -> BackendResult {
+private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, settings: CaptionSettings, onProgress: (String) -> Void) -> BackendResult {
     let fileManager = FileManager.default
     let userPythonDirectory = fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library/Python")
     let userPythonCandidates = (try? fileManager.contentsOfDirectory(at: userPythonDirectory, includingPropertiesForKeys: nil))?
@@ -287,9 +302,8 @@ private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, s
     }
     let process = Process()
     let outputPipe = Pipe()
-    let errorPipe = Pipe()
     process.executableURL = URL(fileURLWithPath: executable)
-    var arguments = [video.path, "--output-dir", output.path, "--model-path", model.path, "--language", "ru"]
+    var arguments = [video.path, "--output-dir", output.path, "--model-path", model.path, "--language", settings.language]
     if kind == .transcript {
         arguments.append("--transcript")
     } else {
@@ -308,14 +322,36 @@ private func runBackend(video: URL, output: URL, model: URL, kind: OutputKind, s
     let standardPaths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
     let inheritedPath = environment["PATH"].map { $0.split(separator: ":").map(String.init) } ?? []
     environment["PATH"] = Array(Set(standardPaths + inheritedPath)).joined(separator: ":")
+    environment["PYTHONUNBUFFERED"] = "1"
     process.environment = environment
     process.standardOutput = outputPipe
-    process.standardError = errorPipe
+    process.standardError = outputPipe
     do {
         try process.run()
+        // Drain both streams while Whisper runs. Waiting first can fill the pipe
+        // and block the child indefinitely on long recordings.
+        var pending = Data()
+        var message = ""
+        func handleLine(_ bytes: Data) {
+            let line = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty else { return }
+            message = line
+            // whisper-cli prints [HH:MM:SS.mmm --> HH:MM:SS.mmm] for each segment.
+            if line.hasPrefix("["), let arrow = line.range(of: " --> ") {
+                onProgress(String(line[arrow.upperBound...].prefix(8)))
+            }
+        }
+        while true {
+            let chunk = outputPipe.fileHandleForReading.availableData
+            if chunk.isEmpty { break }
+            pending.append(chunk)
+            while let newline = pending.firstIndex(of: 10) {
+                handleLine(pending[..<newline])
+                pending.removeSubrange(...newline)
+            }
+        }
+        handleLine(pending)
         process.waitUntilExit()
-        let data = process.terminationStatus == 0 ? outputPipe.fileHandleForReading.readDataToEndOfFile() : errorPipe.fileHandleForReading.readDataToEndOfFile()
-        let message = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return BackendResult(success: process.terminationStatus == 0, message: process.terminationStatus == 0 ? "Готово. \(message)" : "Ошибка: \(message)")
     } catch {
         return BackendResult(success: false, message: "Не удалось запустить обработку: \(error.localizedDescription)")

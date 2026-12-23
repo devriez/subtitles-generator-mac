@@ -52,12 +52,12 @@ open "dist/Subtitle Generator.app"
 1. Click **Choose video** and select a local video.
 2. Click **Choose output folder**.
 3. Choose the Whisper model, if the default model is not correct.
-4. Choose **SRT subtitles** or **Full TXT transcript**.
+4. Choose **SRT subtitles** or **Full TXT transcript**. The app detects the spoken language by default. You can also select Russian, English, or French manually.
 5. For subtitles, set either or both of these limits:
    - **Words per subtitle**: leave blank to disable the word limit.
    - **Visual width**: leave blank to disable the visual-width limit.
 6. Select one, two, or three lines per subtitle.
-7. Click **Create file**.
+7. Click **Create file**. The status shows the end time of the latest recognized segment. The file is saved after transcription finishes.
 
 Each line respects the selected word and visual-width limits. If you select two or three lines, that many adjacent lines are combined into one multiline SRT cue.
 
