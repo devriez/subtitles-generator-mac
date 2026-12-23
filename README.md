@@ -1,73 +1,104 @@
 # Subtitle Generator for macOS
 
-A native macOS app for creating CapCut-ready subtitles or a full transcript from a local video. Choose a video, output folder, and Whisper model in a regular macOS window—no terminal commands are needed for day-to-day use.
+Create **SRT subtitles for CapCut** or transcribe the audio from a video into a **plain-text file (TXT)** without timestamps or subtitles. The SwiftUI app runs FFmpeg and whisper.cpp on your Mac. Once the model is downloaded, transcription works offline.
 
-## What it does
+[Build the app](#build-the-app) · [Use the CLI](#use-the-cli) · [How it works](#how-it-works) · [Development](#development)
 
-- Creates an SRT file for CapCut or a plain-text transcript (`.txt`).
-- Uses local `ffmpeg` and `whisper.cpp`; videos are never uploaded anywhere.
-- Lets you choose the destination folder directly in the app.
-- Splits captions without ever breaking a word.
-- Supports independent limits for words per line and approximate visual width.
-- Supports one, two, or three lines in one subtitle.
-- When the word limit is `1`, short Russian words such as `в`, `не`, and `я` stay with a neighbouring regular word instead of flashing alone.
-- Keeps the raw Whisper result as `video.whisper.srt` and writes the CapCut-ready result as `video.generator.srt`.
-- Opens the output folder when processing is complete.
+<p align="center">
+  <img src="assets/preview.png" width="600" alt="Russian-language macOS interface with video and model pickers, language detection, and caption layout controls">
+</p>
 
-## Requirements
+## Caption layout
 
-- macOS 13 or later.
-- Xcode Command Line Tools (only to build the app from source).
-- Python 3.9 or later.
-- [ffmpeg](https://ffmpeg.org/) and [whisper.cpp](https://github.com/ggerganov/whisper.cpp), available as `ffmpeg` and `whisper-cli`.
-- A whisper.cpp model, such as `ggml-small.bin`.
+Choose a word limit, an approximate visual width, or both. Each limit applies to a single line. Leave a field blank to disable it. The app groups up to three lines into each caption and keeps long words intact.
 
-Example for macOS with Homebrew:
+For example, Whisper returned one segment lasting 3.2 seconds with the text “This is a short test of the subtitle generator.” With four words per line, width 18 and two lines per caption, the result was
 
-```bash
-brew install ffmpeg whisper-cpp
-mkdir -p ~/whisper-models
-# Download a whisper.cpp model to ~/whisper-models/ggml-small.bin
+```srt
+1
+00:00:00,000 --> 00:00:02,439
+This is a short
+test of the subtitle
+
+2
+00:00:02,439 --> 00:00:03,200
+generator.
 ```
 
-## Install and build
+With a word limit of **1**, the app switches to word focus. Short words stay with their neighbours, so “Я был в Москве” becomes “Я был” and “в Москве”. This mode takes priority over the width limit.
 
-Install the processing backend from this repository:
+## Build the app
 
-```bash
-python3 -m pip install git+https://github.com/devriez/subtitles-generator-mac.git
-```
-
-Build and open the app:
+Requires macOS 13+, Xcode Command Line Tools, Python 3.9+ and [Homebrew](https://brew.sh/). Run `xcode-select --install` first if the command line tools are missing.
 
 ```bash
-git clone git@github.com:devriez/subtitles-generator-mac.git
+git clone https://github.com/devriez/subtitles-generator-mac.git
 cd subtitles-generator-mac
+brew install python ffmpeg whisper-cpp
+
+mkdir -p ~/whisper-models
+curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin \
+  -o ~/whisper-models/ggml-small.bin
+
 zsh scripts/build_macos_app.sh
 open "dist/Subtitle Generator.app"
 ```
 
-## Use the app
+The build copies the Python backend into the app and signs the bundle locally. Python, FFmpeg and whisper-cli remain external tools. If you already have a compatible multilingual model, skip the download and select your model in the app.
 
-1. Click **Choose video** and select a local video.
-2. Click **Choose output folder**.
-3. Choose the Whisper model, if the default model is not correct.
-4. Choose **SRT subtitles** or **Full TXT transcript**. The app detects the spoken language by default. You can also select Russian, English, or French manually.
-5. For subtitles, set either or both of these limits:
-   - **Words per subtitle**: leave blank to disable the word limit.
-   - **Visual width**: leave blank to disable the visual-width limit.
-6. Select one, two, or three lines per subtitle.
-7. Click **Create file**. The status shows the end time of the latest recognized segment and the total video duration when available from ffprobe.
-8. Once the file is saved, **Open folder with finished files** replaces **Create file**. Select another video to start a new transcription.
+### Create a file
 
-Each line respects the selected word and visual-width limits. If you select two or three lines, that many adjacent lines are combined into one multiline SRT cue.
+The interface is in Russian. Choose a video (**Выбрать видео…**) and optionally change the destination (**Выбрать папку…**). The default is the video's folder. Leave language detection on or select Russian, English or French.
+
+Choose **Субтитры SRT** or **Полный текст TXT**, then click **Создать файл**. Progress follows the latest recognized segment. When processing finishes, use **Открыть папку с готовыми файлами** to see the result.
+
+| Mode | Output for `interview.mp4` |
+| --- | --- |
+| Subtitles | Import `interview.generator.srt` into your editor. The original segments stay in `interview.whisper.srt`. |
+| Transcript | `interview.txt` contains the text without timestamps. |
+
+Running the same job again replaces files with matching output names. Use separate folders for videos with the same base name.
+
+## Use the CLI
+
+For batch processing, install the package from the repository root in a virtual environment.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+
+subtitles interview.mp4 --language auto --max-words 4 --line-breaks --max-lines 2
+subtitles part1.mov part2.mov --language en --transcript
+subtitles --config examples/config.toml interview.mp4
+```
+
+The CLI defaults to Russian and the small model. Set a limit to `0` to disable it, or use `--one-word` for word focus. See [the example configuration](examples/config.toml) and `subtitles --help` for more options.
+
+## How it works
+
+1. [SwiftUI](macos/ContentView.swift) collects the settings. [Backend.swift](macos/Backend.swift) launches the bundled Python module and reads process output while transcription runs.
+2. [The Python backend](capcut_subtitles/whisper.py) extracts 16 kHz mono audio with [FFmpeg](https://ffmpeg.org/) and runs [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Temporary audio is removed when the job exits normally or raises an exception.
+3. [The formatter](capcut_subtitles/formatter.py) estimates line width from character weights and divides each Whisper segment proportionally between fragments. The timings are estimates within each segment. They can drift from individual spoken words, especially around pauses.
 
 ## Development
 
+With the virtual environment active, run the following from the repository root. The automated tests use simulated external commands and require no model or video.
+
 ```bash
-python3 -m unittest discover -s tests
+python -m pip install -e ".[dev]"
+ruff check capcut_subtitles tests
+ruff format --check capcut_subtitles tests
+python -m unittest discover -s tests -v
+python -m build
+
+# macOS
 zsh scripts/build_macos_app.sh
+swiftc macos/RecognitionProgress.swift tests/ProgressTests.swift -o build-swift/progress-tests
+build-swift/progress-tests
 ```
+
+Rebuild after editing Swift or Python to refresh the app bundle. [GitHub Actions](.github/workflows/ci.yml) runs the Python checks on Linux and builds the app on macOS.
 
 ## License
 

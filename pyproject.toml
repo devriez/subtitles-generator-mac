@@ -1,19 +1,18 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "capcut-subtitles"
 version = "0.1.0"
-description = "Generate neatly formatted SRT subtitles with whisper.cpp"
+description = "Generate SRT subtitles or transcribe video audio to plain text with whisper.cpp"
 readme = "README.md"
 requires-python = ">=3.9"
-license = {file = "LICENSE"}
+license = "MIT"
 authors = [{name = "devriez"}]
 keywords = ["capcut", "subtitles", "srt", "whisper", "whisper-cpp"]
 classifiers = [
   "Development Status :: 3 - Alpha",
-  "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
   "Topic :: Multimedia :: Video",
@@ -25,9 +24,20 @@ subtitles = "capcut_subtitles.cli:main"
 capcut-subtitles = "capcut_subtitles.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/devriez/subtitles-generator"
-Repository = "https://github.com/devriez/subtitles-generator"
-Issues = "https://github.com/devriez/subtitles-generator/issues"
+Homepage = "https://github.com/devriez/subtitles-generator-mac"
+Repository = "https://github.com/devriez/subtitles-generator-mac"
+Issues = "https://github.com/devriez/subtitles-generator-mac/issues"
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
+[project.optional-dependencies]
+dev = ["ruff==0.17.8", "build>=1"]
+
+[tool.setuptools]
+packages = ["capcut_subtitles"]
+
+[tool.ruff]
+target-version = "py39"
+line-length = 100
+include = ["capcut_subtitles/*.py", "tests/*.py"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]

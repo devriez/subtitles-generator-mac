@@ -8,3 +8,19 @@ build-swift/
 *.app/
 *.egg-info/
 .DS_Store
+.ruff_cache/
+.coverage
+.env
+.idea/
+.vscode/
+
+# Local media, model weights and transcription outputs
+/local/
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.m4a
+ggml-*.bin
+*.generator.srt
+*.whisper.srt
